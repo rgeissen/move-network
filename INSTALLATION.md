@@ -1,151 +1,72 @@
-# Automated Installation for Ableton Move NFS
+# Installation Guide
 
-## Quick Start - Fully Automated
+This guide covers installing, uninstalling, and reinstalling NFS sample access on the Ableton Move. Use the **automated script** for normal use, or follow the **manual steps** if you need fine-grained control.
 
-**After firmware update or factory reset, run this single command:**
+---
+
+## Automated Installation (Recommended)
+
+### Quick Start
 
 ```bash
 python scripts/install_move_nfs.py auto
 ```
 
-That's it! No user intervention required.
+That's it. No user intervention required.
 
----
+### Usage Modes
 
-## What the Script Does
-
-The automated installation script (`install_move_nfs.py`) handles:
-
-✅ **Detection** - Checks if NFS is already installed
-✅ **Deinstallation** - Removes old installation if present
-✅ **Download** - Downloads NFS tools for ARM64
-✅ **Installation** - Installs mount.nfs binary
-✅ **Configuration** - Adds fstab entry with proper formatting
-✅ **Testing** - Verifies mount works correctly
-✅ **Verification** - Confirms everything is working
-
-**Zero user prompts - fully automated!**
-
----
-
-## Usage Modes
-
-### Auto Mode (Recommended)
-Deinstalls if needed, then installs fresh:
+**Auto mode** -- uninstalls previous config if present, then installs fresh:
 ```bash
 python scripts/install_move_nfs.py auto
 ```
 
-### Install Only
-Only install (fails if already installed):
+**Install only** -- fails if already installed:
 ```bash
 python scripts/install_move_nfs.py install
 ```
 
-### Deinstall Only
-Remove NFS configuration:
+**Uninstall** -- removes all NFS configuration from Move:
 ```bash
 python scripts/install_move_nfs.py deinstall
 ```
 
----
+### Custom Parameters
 
-## What Gets Installed on Move
-
-1. **`/sbin/mount.nfs`** - NFS mount helper (nfs-utils 2.6.2)
-2. **`/etc/fstab`** - Auto-mount entry added
-3. **`/etc/fstab.backup.TIMESTAMP`** - Backup of fstab before changes
-4. **`/data/UserData/UserLibrary/Samples/SamplesExternal/`** - Mount point directory
-
----
-
-## After Installation
-
-### Samples Location on Move
-```
-/data/UserData/UserLibrary/Samples/SamplesExternal
-```
-
-### Verify Installation
-```bash
-# Check mount status
-ssh root@move.local "mount | grep SamplesExternal"
-
-# List samples
-ssh root@move.local "ls /data/UserData/UserLibrary/Samples/SamplesExternal"
-
-# Or use Python script
-python scripts/verify_mount.py
-```
-
-### Auto-Mount Behavior
-- ✅ Mounts automatically on every boot
-- ✅ Gracefully fails if network unavailable (`nofail` option)
-- ✅ Boot continues normally even offline
-- ✅ ~1-2 second boot delay if network down
-
----
-
-## When to Reinstall
-
-Run the installation script after:
-
-- ✅ **Firmware updates** - May reset /sbin and /etc
-- ✅ **Factory reset** - Wipes all configuration
-- ✅ **Manual changes** - If you modified fstab or removed mount.nfs
-- ✅ **Troubleshooting** - Quick way to reset to known-good state
-
----
-
-## Manual Deinstallation
-
-If the automated script fails, you can manually deinstall:
+Override config values from the command line:
 
 ```bash
-# Unmount
-ssh root@move.local "umount /data/UserData/UserLibrary/Samples/SamplesExternal"
-
-# Remove fstab entry
-ssh root@move.local "sed -i '\#SamplesExternal#d' /etc/fstab"
-
-# Remove binary
-ssh root@move.local "rm -f /sbin/mount.nfs"
+python scripts/install_move_nfs.py auto \
+  --nfs-server 192.168.1.100 \
+  --nfs-share /volume1/samples \
+  --mount-point /data/Music
 ```
 
----
+- `--nfs-server` -- NFS server hostname or IP
+- `--nfs-share` -- NFS share path
+- `--mount-point` -- Mount point on Move
 
-## Configuration
+### What the Script Does
 
-The script uses settings from:
+1. Downloads and installs `mount.nfs` (nfs-utils 2.6.2 for ARM64) on the Move
+2. Backs up `/etc/fstab` with a timestamp
+3. Adds an NFS auto-mount entry to `/etc/fstab`
+4. Creates the mount point directory
+5. Tests the mount and verifies samples are accessible
+6. Installs a delayed-mount init script to handle boot race conditions
 
-### `config/settings.yaml`
-```yaml
-nfs_server:
-  hostname: "192.168.0.100"
-  ssh_port: 22
-  ssh_user: "admin"
-  share_path: "/volume2/homes/admin/Drive/10 - ABLETON/User Library/Samples"
+### What Gets Installed on Move
 
-move:
-  hostname: "move.local"
-  root_username: "root"
-  mount_point: "/data/UserData/UserLibrary/Samples/SamplesExternal"
+| Path | Description |
+|---|---|
+| `/sbin/mount.nfs` | NFS mount helper binary |
+| `/etc/fstab` | Auto-mount entry added |
+| `/etc/fstab.backup.TIMESTAMP` | Backup of fstab before changes |
+| `/etc/init.d/mount-samples-delayed.sh` | Delayed mount script for boot |
+| `/etc/rc{2,3,4,5}.d/S99mount-samples-delayed` | Runlevel symlinks |
+| `/data/UserData/UserLibrary/Samples/SamplesExternal/` | Mount point directory |
 
-nfs:
-  version: 3
-  options: "ro,nolock,soft,timeo=15,retrans=1,nofail"
-```
-
-### `.env`
-```bash
-NFS_SERVER_SSH_PASSWORD=your_nfs_server_password
-MOVE_SSH_PASSWORD=ableton
-MOVE_ROOT_PASSWORD=ableton
-```
-
----
-
-## Installation Output Example
+### Example Output
 
 ```
 Ableton Move NFS Configuration
@@ -182,23 +103,228 @@ Checking current installation status...
    ✓ Mount successful
    ✓ Samples accessible:
      - Alternative
-     - Alternative_LC
      - Imported
      - Processed
-     - Splice
 
 ═══ INSTALLATION COMPLETE ═══
-
-╭────────────────── Final Status ──────────────────╮
-│ mount.nfs installed: ✓                           │
-│ fstab entry exists: ✓                            │
-│ Currently mounted: ✓                             │
-╰──────────────────────────────────────────────────╯
 
 ✓ NFS samples successfully configured!
 Access samples at: /data/UserData/UserLibrary/Samples/SamplesExternal
 Samples will auto-mount on every boot.
 ```
+
+### Auto-Mount Behavior
+
+After installation:
+- Mounts automatically on every boot via `/etc/fstab`
+- Gracefully skips mounting if the network is unavailable (`nofail` option)
+- Delayed mount script retries after 10 seconds to handle slow network startup
+- Boot continues normally even when offline
+
+---
+
+## Manual Installation
+
+If you prefer to run each step yourself, or the automated script is not available.
+
+### Prerequisites
+
+- SSH access to Move: `ssh root@move.local`
+- Network connectivity between Mac, Move, and NFS server
+- NFS export already configured on the server (see [NFS Server Export](#nfs-server-export) below)
+
+### Step 1: Install mount.nfs
+
+Download and extract on Mac:
+```bash
+cd /tmp
+curl -L -o nfs-common.deb "http://ftp.us.debian.org/debian/pool/main/n/nfs-utils/nfs-common_2.6.2-4+deb12u1_arm64.deb"
+rm -rf nfs-extract && mkdir -p nfs-extract && cd nfs-extract
+ar x ../nfs-common.deb
+tar -xJf data.tar.xz
+```
+
+Transfer to Move:
+```bash
+scp /tmp/nfs-extract/sbin/mount.nfs root@move.local:/sbin/mount.nfs
+ssh root@move.local "chmod +x /sbin/mount.nfs"
+```
+
+Verify:
+```bash
+ssh root@move.local "/sbin/mount.nfs --version"
+# Expected: mount.nfs: (linux nfs-utils 2.6.2)
+```
+
+### Step 2: Backup fstab
+
+```bash
+ssh root@move.local "cp /etc/fstab /etc/fstab.backup.$(date +%Y%m%d_%H%M%S)"
+```
+
+### Step 3: Add fstab entry
+
+```bash
+ssh root@move.local 'echo "192.168.0.100:/volume2/homes/admin/Drive/10\040-\040ABLETON/User\040Library/Samples /data/UserData/UserLibrary/Samples/SamplesExternal nfs nfsvers=3,ro,nolock,soft,timeo=15,retrans=1,nofail 0 0" >> /etc/fstab'
+```
+
+Spaces in the NFS path must be encoded as `\040` (octal).
+
+Verify:
+```bash
+ssh root@move.local "cat /etc/fstab"
+```
+
+### Step 4: Create mount point
+
+```bash
+ssh root@move.local "mkdir -p /data/UserData/UserLibrary/Samples/SamplesExternal"
+```
+
+### Step 5: Test mount
+
+```bash
+ssh root@move.local "mount /data/UserData/UserLibrary/Samples/SamplesExternal"
+ssh root@move.local "mount | grep SamplesExternal"
+ssh root@move.local "ls /data/UserData/UserLibrary/Samples/SamplesExternal"
+```
+
+### Step 6: Test auto-mount
+
+```bash
+ssh root@move.local "umount /data/UserData/UserLibrary/Samples/SamplesExternal"
+ssh root@move.local "mount -a"
+ssh root@move.local "mount | grep SamplesExternal"
+```
+
+Optional reboot test:
+```bash
+ssh root@move.local "reboot"
+# Wait ~30 seconds
+ssh root@move.local "mount | grep SamplesExternal"
+```
+
+### Manual Uninstall
+
+```bash
+ssh root@move.local "umount /data/UserData/UserLibrary/Samples/SamplesExternal"
+ssh root@move.local "sed -i '\#SamplesExternal#d' /etc/fstab"
+ssh root@move.local "rm -f /sbin/mount.nfs"
+ssh root@move.local "rm -f /etc/init.d/mount-samples-delayed.sh"
+ssh root@move.local "rm -f /etc/rc2.d/S99mount-samples-delayed /etc/rc3.d/S99mount-samples-delayed /etc/rc4.d/S99mount-samples-delayed /etc/rc5.d/S99mount-samples-delayed"
+```
+
+---
+
+## fstab Entry Reference
+
+Full entry:
+```
+192.168.0.100:/volume2/homes/admin/Drive/10\040-\040ABLETON/User\040Library/Samples /data/UserData/UserLibrary/Samples/SamplesExternal nfs nfsvers=3,ro,nolock,soft,timeo=15,retrans=1,nofail 0 0
+```
+
+Option breakdown:
+- `nfsvers=3` -- NFS version 3
+- `ro` -- Read-only
+- `nolock` -- No file locking (rpc.statd not available on Move)
+- `soft` -- Fail gracefully if server unavailable
+- `timeo=15` -- Timeout 1.5 seconds (15 deciseconds)
+- `retrans=1` -- 1 retry attempt
+- `nofail` -- Continue boot even if mount fails
+
+Original fstab on Move (for reference):
+```
+/dev/root            /                    auto       defaults              1  1
+proc                 /proc                proc       defaults              0  0
+devpts               /dev/pts             devpts     mode=0620,gid=5       0  0
+tmpfs                /run                 tmpfs      mode=0755,nodev,nosuid,strictatime 0  0
+tmpfs                /var/volatile        tmpfs      defaults,user_xattr   0  0
+
+/dev/mmcblk0p1	/boot	vfat	defaults	0	0
+/dev/mmcblk0p4	/data	ext4	defaults	0	0
+```
+
+---
+
+## NFS Server Export
+
+Configure your NFS server to export the samples directory. Steps vary by server type.
+
+### Synology DSM
+
+1. Log into DSM web interface
+2. Go to: **Control Panel** > **Shared Folder**
+3. Select your share (e.g., **homes**)
+4. Click: **Edit** > **NFS Permissions** > **Create**
+5. Set permissions:
+   - **Client**: `move.local` or Move's IP address
+   - **Privilege**: Read only
+   - **User mapping**: Map to admin
+   - **Security**: sys
+   - **Options**: async, allow non-privileged ports, allow subfolder access
+
+### Linux /etc/exports
+
+```bash
+# Add to /etc/exports
+/path/to/samples  move.local(ro,async,insecure,no_subtree_check)
+
+# Apply
+exportfs -ra
+```
+
+### Verify Export
+
+```bash
+ssh -p <port> <user>@<nfs-server-ip> "showmount -e localhost"
+```
+
+Or use the provided script:
+```bash
+python scripts/check_nfs_status.py
+```
+
+---
+
+## Firmware Updates
+
+### What gets preserved
+- `/data` partition contents (including the mount point directory)
+- User data and settings
+
+### What gets reset
+- `/sbin/mount.nfs` -- deleted, needs reinstall
+- `/etc/fstab` -- may be reset to defaults
+- Init scripts in `/etc/init.d/` and `/etc/rc*.d/`
+
+### After a firmware update
+
+Run one command:
+```bash
+python scripts/install_move_nfs.py auto
+```
+
+---
+
+## Verification
+
+### Using the Python script
+
+```bash
+python scripts/verify_mount.py
+```
+
+### Manual checklist
+
+- [ ] mount.nfs installed: `ssh root@move.local "/sbin/mount.nfs --version"`
+- [ ] fstab backup exists: `ssh root@move.local "ls -la /etc/fstab.backup*"`
+- [ ] fstab entry correct: `ssh root@move.local "grep SamplesExternal /etc/fstab"`
+- [ ] Mount point exists: `ssh root@move.local "ls -ld /data/UserData/UserLibrary/Samples/SamplesExternal"`
+- [ ] NFS export active: `ssh -p <port> <user>@<nfs-server-ip> "showmount -e localhost"`
+- [ ] Mount works: `ssh root@move.local "mount | grep SamplesExternal"`
+- [ ] Samples accessible: `ssh root@move.local "ls /data/UserData/UserLibrary/Samples/SamplesExternal"`
+- [ ] Auto-mount works: unmount, run `mount -a`, verify
+- [ ] Offline boot: boot without network, verify Move boots normally
 
 ---
 
@@ -206,145 +332,96 @@ Samples will auto-mount on every boot.
 
 ### Script fails to connect to Move
 
-**Check network:**
 ```bash
+# Check network
 ping move.local
-```
 
-**Check credentials in `.env`:**
-```bash
-cat .env | grep MOVE_ROOT_PASSWORD
-```
-
-**Test manual SSH:**
-```bash
+# Test manual SSH
 ssh root@move.local
-# Password: ableton
+
+# Check credentials
+cat .env | grep MOVE_ROOT_PASSWORD
 ```
 
 ### Download fails
 
-**Check internet connection:**
 ```bash
+# Check internet
 ping ftp.us.debian.org
 ```
 
-**Use alternative mirror:**
-Edit `scripts/install_move_nfs.py` and change the download URL
+If the Debian mirror is down, edit the URL in `scripts/install_move_nfs.py` to use an alternative mirror.
 
 ### Mount fails after installation
 
-**Check Synology NFS export:**
 ```bash
+# Check NFS server export
 python scripts/check_nfs_status.py
-```
 
-**Verify network:**
-```bash
+# Verify network from Move
 ssh root@move.local "ping -c 3 192.168.0.100"
+
+# Check export from server
+ssh -p <port> <user>@<nfs-server-ip> "showmount -e localhost"
 ```
 
-**Check Synology export:**
+### mount.nfs not found after firmware update
+
+Symptom: `mount: bad option; for several filesystems (e.g. nfs, cifs) you might need a /sbin/mount.<type> helper program`
+
+Solution: Reinstall with `python scripts/install_move_nfs.py auto`
+
+### fstab entry causes boot hang
+
+Cause: Missing `nofail` option or `hard` mount instead of `soft`.
+
+Recovery:
 ```bash
-ssh -p 11111 admin@192.168.0.100 "showmount -e localhost | grep homes"
+ssh root@move.local "mount -o remount,rw /"
+ssh root@move.local "cp /etc/fstab.backup /etc/fstab"
 ```
+
+Then re-add the entry with correct options.
+
+### Space encoding issues in fstab
+
+- Wrong: `"10 - ABLETON"` (quotes) or `10\ -\ ABLETON` (backslash-space)
+- Correct: `10\040-\040ABLETON` (octal encoding)
 
 ---
 
 ## Advanced Usage
 
-### Custom NFS Server or Mount Point
+### Programmatic use
 
-You can override the configuration with command-line parameters:
-
-```bash
-# Use different NFS server
-python scripts/install_move_nfs.py auto --nfs-server 192.168.1.100
-
-# Use different share path
-python scripts/install_move_nfs.py auto --nfs-share /volume1/music/samples
-
-# Use different mount point on Move
-python scripts/install_move_nfs.py auto --mount-point /data/Music
-
-# Combine multiple parameters
-python scripts/install_move_nfs.py auto \
-  --nfs-server 192.168.1.50 \
-  --nfs-share "/volume1/samples" \
-  --mount-point "/data/Samples"
-```
-
-**Available Parameters:**
-- `--nfs-server <hostname>` - NFS server hostname or IP (overrides config.yaml)
-- `--nfs-share <path>` - NFS share path (overrides config.yaml)
-- `--mount-point <path>` - Mount point on Move (overrides config.yaml)
-
-### Run from Python
 ```python
 from scripts.install_move_nfs import main
 
-# Auto install/reinstall with defaults
+# Auto install with defaults
 result = main('auto')
 
-# Install with custom parameters
+# Custom parameters
 result = main(
     mode='auto',
     nfs_server='192.168.1.100',
     nfs_share='/volume1/samples',
     mount_point='/data/Music'
 )
-
-# Install only
-result = main('install')
-
-# Deinstall only
-result = main('deinstall')
 ```
 
-### Scheduled Reinstallation
-Add to cron for periodic verification:
+### Scheduled reinstallation
+
 ```bash
-0 2 * * * cd /Users/livin2rave/my_private_code/move-network && python scripts/install_move_nfs.py auto >> /tmp/move-nfs-install.log 2>&1
+# Add to crontab for periodic verification
+0 2 * * * cd /path/to/move-network && python scripts/install_move_nfs.py auto >> /tmp/move-nfs-install.log 2>&1
 ```
 
 ---
 
-## Files Created
+## Move System Info
 
-### On Mac
-- `scripts/install_move_nfs.py` - Automated installation script
-- `INSTALLATION.md` - This file
-- `MOVE_INSTALLATION_GUIDE.md` - Detailed manual installation guide
-
-### On Move
-- `/sbin/mount.nfs` - NFS mount binary
-- `/etc/fstab` - Modified with NFS entry
-- `/etc/fstab.backup.*` - Backups of original fstab
-- `/data/UserData/UserLibrary/Samples/SamplesExternal/` - Mount point
-
----
-
-## Security Notes
-
-- Script uses root password from `.env` (ensure `.env` is in `.gitignore`)
-- NFS mount is read-only (samples cannot be modified from Move)
-- Network access only (never exposed to internet)
-- No authentication on NFS (relies on network isolation)
-
----
-
-## Support
-
-If installation fails:
-
-1. Check the output for specific error messages
-2. Run verification: `python scripts/verify_mount.py`
-3. Check Synology: `python scripts/check_nfs_status.py`
-4. Review logs and fstab: `ssh root@move.local "cat /etc/fstab"`
-5. See manual installation guide: `MOVE_INSTALLATION_GUIDE.md`
-
----
-
-*Last updated: February 14, 2026*
-*Compatible with: Ableton Move (current firmware)*
-*NFS tools: nfs-utils 2.6.2 for ARM64 (glibc 2.35)*
+- **Architecture**: aarch64 (ARM 64-bit)
+- **glibc**: 2.35
+- **Shell**: BusyBox v1.35.0
+- **Init system**: SysV init (rc.d)
+- **NFS tools**: nfs-utils 2.6.2

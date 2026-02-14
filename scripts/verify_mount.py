@@ -43,14 +43,14 @@ def main():
     load_dotenv(Path(__file__).parent.parent / ".env")
 
     # Get credentials
-    synology_password = os.getenv('SYNOLOGY_SSH_PASSWORD')
-    synology_key_path = os.getenv('SYNOLOGY_SSH_KEY_PATH')
+    synology_password = os.getenv('NFS_SERVER_SSH_PASSWORD')
+    synology_key_path = os.getenv('NFS_SERVER_SSH_KEY_PATH')
     move_password = os.getenv('MOVE_SSH_PASSWORD')
     move_key_path = os.getenv('MOVE_SSH_KEY_PATH')
 
     mount_point = config['move']['mount_point']
-    synology_host = config['synology']['hostname']
-    synology_port = config['synology']['ssh_port']
+    synology_host = config['nfs_server']['hostname']
+    synology_port = config['nfs_server']['ssh_port']
 
     # Create results table
     table = Table(title="Verification Results", show_header=True, header_style="bold cyan")
@@ -64,14 +64,14 @@ def main():
     console.print("[yellow]Checking Synology NFS exports...[/yellow]")
     try:
         with create_connection_from_config(
-            config, 'synology',
+            config, 'nfs_server',
             password=synology_password,
             key_path=synology_key_path
         ) as ssh:
             stdout, stderr, exit_code = ssh.execute("showmount -e localhost")
             if exit_code == 0:
                 # Check if samples path is exported
-                samples_path = config['synology']['samples_path']
+                samples_path = config['nfs_server']['share_path']
                 if samples_path in stdout or "homes" in stdout:
                     table.add_row("NFS Exports", "[green]✓ Active[/green]", stdout.split('\n')[0])
                 else:

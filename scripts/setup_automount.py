@@ -41,8 +41,8 @@ def main():
     move_key_path = os.getenv('MOVE_SSH_KEY_PATH')
 
     # Extract configuration
-    synology_host = config['synology']['hostname']
-    samples_path = config['synology']['samples_path']
+    synology_host = config['nfs_server']['hostname']
+    samples_path = config['nfs_server']['share_path']
     move_config = config['move']
     mount_point = move_config['mount_point']
     nfs_config = config['nfs']
