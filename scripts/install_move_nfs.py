@@ -88,6 +88,15 @@ def deinstall(ssh: SSHConnection, config: dict) -> bool:
     stdout, stderr, exit_code = ssh.execute("rm -f /sbin/mount.nfs")
     console.print("[green]   ✓ mount.nfs removed[/green]")
 
+    # Step 3b: Remove delayed mount script
+    console.print("[yellow]3b. Removing delayed mount script...[/yellow]")
+    ssh.execute("rm -f /etc/rc2.d/S99mount-samples-delayed")
+    ssh.execute("rm -f /etc/rc3.d/S99mount-samples-delayed")
+    ssh.execute("rm -f /etc/rc4.d/S99mount-samples-delayed")
+    ssh.execute("rm -f /etc/rc5.d/S99mount-samples-delayed")
+    ssh.execute("rm -f /etc/init.d/mount-samples-delayed.sh")
+    console.print("[green]   ✓ Delayed mount script removed[/green]")
+
     # Step 4: Verify cleanup
     console.print("[yellow]4. Verifying cleanup...[/yellow]")
     status = check_installation(ssh)
@@ -209,6 +218,41 @@ def install(ssh: SSHConnection, config: dict) -> bool:
         console.print(f"[red]   ✗ Mount failed: {stderr}[/red]")
         console.print("[yellow]   Check NFS server export configuration[/yellow]")
         return False
+
+    # Step 6: Create delayed mount script for boot race condition fix
+    console.print("[[yellow]6. Creating delayed mount script (boot race condition fix)...[/yellow]")
+
+    delayed_mount_script = f'''#!/bin/sh
+# Delayed NFS mount to handle boot race conditions
+# Wait for network to stabilize before mounting
+
+sleep 10
+
+# Try to mount NFS share
+mount {mount_point} 2>/dev/null
+
+exit 0
+'''
+
+    # Create the script
+    stdout, stderr, exit_code = ssh.execute(
+        f"cat > /etc/init.d/mount-samples-delayed.sh << 'EOFSCRIPT'\n{delayed_mount_script}EOFSCRIPT"
+    )
+
+    if exit_code == 0:
+        # Make it executable
+        ssh.execute("chmod +x /etc/init.d/mount-samples-delayed.sh")
+
+        # Add to runlevels (S99 = late boot)
+        ssh.execute("ln -sf /etc/init.d/mount-samples-delayed.sh /etc/rc2.d/S99mount-samples-delayed")
+        ssh.execute("ln -sf /etc/init.d/mount-samples-delayed.sh /etc/rc3.d/S99mount-samples-delayed")
+        ssh.execute("ln -sf /etc/init.d/mount-samples-delayed.sh /etc/rc4.d/S99mount-samples-delayed")
+        ssh.execute("ln -sf /etc/init.d/mount-samples-delayed.sh /etc/rc5.d/S99mount-samples-delayed")
+
+        console.print("[green]   ✓ Delayed mount script created and enabled[/green]")
+        console.print("[dim]   This ensures NFS mounts even if network is slow during boot[/dim]")
+    else:
+        console.print(f"[yellow]   ⚠ Could not create delayed mount script[/yellow]")
 
     console.print("\n[bold green]═══ INSTALLATION COMPLETE ═══[/bold green]\n")
     return True
