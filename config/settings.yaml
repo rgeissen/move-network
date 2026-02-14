@@ -1,0 +1,20 @@
+nfs_server:
+  hostname: "192.168.0.100"
+  ssh_port: 11111
+  ssh_user: "admin"
+  share_path: "/volume2/homes/admin/Drive/10 - ABLETON/User Library/Samples"
+  # Example alternative paths:
+  # share_path: "/exports/samples"
+  # share_path: "/mnt/music/ableton"
+
+move:
+  hostname: "move.local"
+  username: "ableton"
+  root_username: "root"  # For mounting (requires root)
+  mount_point: "/data/UserData/UserLibrary/Samples/SamplesExternal"
+  ssh_port: 22
+
+nfs:
+  version: 3  # or 4
+  options: "ro,nolock,soft,timeo=15,retrans=1,nofail"  # nolock required (no rpc.statd), nofail for offline boots
+  read_only: true
